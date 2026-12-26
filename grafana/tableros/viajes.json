@@ -1,7 +1,7 @@
 {
  "uid": "viajes",
  "title": "Escarcha",
- "timezone": "browser",
+ "timezone": "America/Mexico_City",
  "schemaVersion": 41,
  "editable": true,
  "refresh": "10s",
@@ -51,7 +51,7 @@
      "format": "table",
      "rawQuery": true,
      "editorMode": "code",
-     "rawSql": "SELECT v.id AS \"Viaje\", v.caja AS \"Caja\", v.carga AS \"Carga\", v.resultado->>'estado' AS \"Estado\",\n  (v.resultado->>'fuera_min')::int AS \"Fuera de rango, seguro\", (v.resultado->>'fuera_max')::int AS \"Pudo ser hasta\",\n  (v.resultado->>'sin_datos')::int AS \"Sin lecturas\", CASE WHEN c.conectada THEN 'Sí' ELSE 'No' END AS \"Con señal\",\n  s.desfase_s AS \"Reloj adelantado\"\nFROM viajes v JOIN cajas c ON c.id = v.caja\nLEFT JOIN LATERAL (SELECT max(desfase_s) AS desfase_s FROM series WHERE caja = v.caja) s ON true\nWHERE v.inicio < $__timeTo() AND coalesce(v.fin, now()) > $__timeFrom()\nORDER BY (v.resultado->>'fuera_max')::int DESC, v.id"
+     "rawSql": "SELECT v.id AS \"Viaje\", v.caja AS \"Caja\", v.carga AS \"Carga\", v.resultado->>'estado' AS \"Estado\",\n  to_char(make_interval(secs => (v.resultado->>'fuera_min')::int), 'FMHH24\" h \"FMMI\" min\"') AS \"Fuera de rango\", to_char(make_interval(secs => (v.resultado->>'fuera_max')::int), 'FMHH24\" h \"FMMI\" min\"') AS \"Pudo ser hasta\",\n  to_char(make_interval(secs => (v.resultado->>'sin_datos')::int), 'FMHH24\" h \"FMMI\" min\"') AS \"Sin lecturas\", CASE WHEN c.conectada THEN 'Sí' ELSE 'No' END AS \"Con señal\",\n  s.desfase_s AS \"Reloj adelantado\"\nFROM viajes v JOIN cajas c ON c.id = v.caja\nLEFT JOIN LATERAL (SELECT max(desfase_s) AS desfase_s FROM series WHERE caja = v.caja) s ON true\nWHERE v.inicio < $__timeTo() AND coalesce(v.fin, now()) > $__timeFrom()\nORDER BY (v.resultado->>'fuera_max')::int DESC, v.id"
     }
    ],
    "fieldConfig": {
@@ -114,36 +114,16 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Fuera de rango, seguro"
+       "options": "Viaje"
       },
       "properties": [
        {
-        "id": "unit",
-        "value": "dtdurations"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Pudo ser hasta"
-      },
-      "properties": [
+        "id": "custom.width",
+        "value": 80
+       },
        {
-        "id": "unit",
-        "value": "dtdurations"
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Sin lecturas"
-      },
-      "properties": [
-       {
-        "id": "unit",
-        "value": "dtdurations"
+        "id": "custom.align",
+        "value": "left"
        }
       ]
      },
@@ -155,7 +135,11 @@
       "properties": [
        {
         "id": "unit",
-        "value": "dtdurations"
+        "value": "s"
+       },
+       {
+        "id": "custom.align",
+        "value": "left"
        }
       ]
      }
@@ -184,14 +168,15 @@
       "type": "grafana-postgresql-datasource",
       "uid": "escarcha"
      },
-     "format": "time_series",
+     "format": "table",
      "rawQuery": true,
      "editorMode": "code",
-     "rawSql": "SELECT to_timestamp(t.desde) AS \"time\", v.caja AS metric, t.clase AS value\nFROM viajes v, jsonb_to_recordset(v.resultado->'tramos') AS t (clase text, desde bigint, hasta bigint)\nWHERE t.hasta > $__unixEpochFrom() AND t.desde < $__unixEpochTo()\nORDER BY 1"
+     "rawSql": "SELECT to_timestamp(t.desde) AS \"time\", v.caja AS \"Caja\", t.clase AS \"Estado\"\nFROM viajes v, jsonb_to_recordset(v.resultado->'tramos') AS t (clase text, desde bigint, hasta bigint)\nWHERE t.hasta > $__unixEpochFrom() AND t.desde < $__unixEpochTo()\nORDER BY 1"
     }
    ],
    "fieldConfig": {
     "defaults": {
+     "displayName": "${__field.labels.Caja}",
      "mappings": [
       {
        "type": "value",
@@ -244,7 +229,21 @@
      "showLegend": true,
      "placement": "bottom"
     }
-   }
+   },
+   "transformations": [
+    {
+     "id": "partitionByValues",
+     "options": {
+      "fields": [
+       "Caja"
+      ],
+      "keepFields": false,
+      "naming": {
+       "asLabels": true
+      }
+     }
+    }
+   ]
   },
   {
    "id": 3,
@@ -355,7 +354,11 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 150
+        "value": 110
+       },
+       {
+        "id": "unit",
+        "value": "time:DD/MM HH:mm"
        }
       ]
      },
@@ -367,7 +370,11 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 150
+        "value": 110
+       },
+       {
+        "id": "unit",
+        "value": "time:DD/MM HH:mm"
        }
       ]
      },

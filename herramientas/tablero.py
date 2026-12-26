@@ -28,6 +28,11 @@ def panel(id, tipo, titulo, sql, x, y, w, h, formato="table", campos=None, opcio
     }  # fmt: skip
 
 
+def duracion(campo):
+    """Horas y minutos completos: Grafana redondearía 7 h 45 min a «7 hours»."""
+    return f"""to_char(make_interval(secs => ({campo})::int), 'FMHH24" h "FMMI" min"')"""
+
+
 def ajuste(campo, **props):
     return {"matcher": {"id": "byName", "options": campo}, "properties": [{"id": k.replace("__", "."), "value": v} for k, v in props.items()]}
 
@@ -35,9 +40,9 @@ def ajuste(campo, **props):
 paneles = [
     panel(
         1, "table", "Viajes",
-        """SELECT v.id AS "Viaje", v.caja AS "Caja", v.carga AS "Carga", v.resultado->>'estado' AS "Estado",
-  (v.resultado->>'fuera_min')::int AS "Fuera de rango, seguro", (v.resultado->>'fuera_max')::int AS "Pudo ser hasta",
-  (v.resultado->>'sin_datos')::int AS "Sin lecturas", CASE WHEN c.conectada THEN 'Sí' ELSE 'No' END AS "Con señal",
+        f"""SELECT v.id AS "Viaje", v.caja AS "Caja", v.carga AS "Carga", v.resultado->>'estado' AS "Estado",
+  {duracion("v.resultado->>'fuera_min'")} AS "Fuera de rango", {duracion("v.resultado->>'fuera_max'")} AS "Pudo ser hasta",
+  {duracion("v.resultado->>'sin_datos'")} AS "Sin lecturas", CASE WHEN c.conectada THEN 'Sí' ELSE 'No' END AS "Con señal",
   s.desfase_s AS "Reloj adelantado"
 FROM viajes v JOIN cajas c ON c.id = v.caja
 LEFT JOIN LATERAL (SELECT max(desfase_s) AS desfase_s FROM series WHERE caja = v.caja) s ON true
@@ -46,18 +51,21 @@ ORDER BY (v.resultado->>'fuera_max')::int DESC, v.id""",
         0, 0, 24, 7,
         ajustes=[
             ajuste("Estado", mappings=TRADUCIR, custom__cellOptions={"type": "color-text"}),
-            *[ajuste(c, unit="dtdurations") for c in ("Fuera de rango, seguro", "Pudo ser hasta", "Sin lecturas", "Reloj adelantado")],
+            ajuste("Viaje", custom__width=80, custom__align="left"),
+            ajuste("Reloj adelantado", unit="s", custom__align="left"),
         ],
     ),
     panel(
         2, "state-timeline", "Qué pasó y qué no se sabe",
-        """SELECT to_timestamp(t.desde) AS "time", v.caja AS metric, t.clase AS value
+        """SELECT to_timestamp(t.desde) AS "time", v.caja AS "Caja", t.clase AS "Estado"
 FROM viajes v, jsonb_to_recordset(v.resultado->'tramos') AS t (clase text, desde bigint, hasta bigint)
 WHERE t.hasta > $__unixEpochFrom() AND t.desde < $__unixEpochTo()
 ORDER BY 1""",
-        0, 7, 24, 7, "time_series",
-        campos={"mappings": TRADUCIR, "custom": {"fillOpacity": 90, "lineWidth": 0}},
+        0, 7, 24, 7,
+        campos={"displayName": "${__field.labels.Caja}", "mappings": TRADUCIR, "custom": {"fillOpacity": 90, "lineWidth": 0}},
         opciones={"showValue": "never", "mergeValues": True, "rowHeight": 0.8, "legend": {"showLegend": True, "placement": "bottom"}},
+        # Un renglón por caja. Sin esto Grafana junta todas en uno.
+        extra={"transformations": [{"id": "partitionByValues", "options": {"fields": ["Caja"], "keepFields": False, "naming": {"asLabels": True}}}]},
     ),
     panel(
         3, "timeseries", "Temperatura de $caja",
@@ -75,7 +83,7 @@ WHERE caja = '$caja' AND $__timeFilter(hora) ORDER BY 1""",
         """SELECT a.supo AS "Se supo", a.paso AS "Pasó", v.caja AS "Caja", a.texto AS "Aviso"
 FROM avisos a JOIN viajes v ON v.id = a.viaje ORDER BY a.id DESC LIMIT 100""",
         14, 14, 10, 10,
-        ajustes=[ajuste("Se supo", custom__width=150), ajuste("Pasó", custom__width=150), ajuste("Caja", custom__width=80), ajuste("Aviso", custom__cellOptions={"type": "auto", "wrapText": True})],
+        ajustes=[*[ajuste(c, custom__width=110, unit="time:DD/MM HH:mm") for c in ("Se supo", "Pasó")], ajuste("Caja", custom__width=80), ajuste("Aviso", custom__cellOptions={"type": "auto", "wrapText": True})],
     ),
     panel(
         5, "timeseries", "Lo más caliente y lo más frío de cada hora en $caja",
@@ -91,7 +99,7 @@ WHERE caja = '$caja' AND $__timeFilter(hora) ORDER BY 1""",
 ]  # fmt: skip
 
 tablero = {
-    "uid": "viajes", "title": "Escarcha", "timezone": "browser", "schemaVersion": 41, "editable": True, "refresh": "10s",
+    "uid": "viajes", "title": "Escarcha", "timezone": "America/Mexico_City", "schemaVersion": 41, "editable": True, "refresh": "10s",
     "time": {"from": "now-3d", "to": "now"},
     "templating": {"list": [{
         "name": "caja", "label": "Caja", "type": "query", "datasource": BASE, "refresh": 1,
