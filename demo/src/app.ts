@@ -103,7 +103,7 @@ otro.addEventListener('click', () => { semilla++; solo = false; empezar(); corre
 $('ejemplo').addEventListener('click', () => { solo = true; empezar(); correr(true); });
 oscuro.addEventListener('change', () => { const t = tintas(); dentro.pintar(t); oficina.pintar(t); });
 
-descargo();
+const aceptado = descargo();
 try {
   await new Promise<void>((bien, mal) => {
     const s = document.createElement('script');
@@ -122,16 +122,7 @@ try {
   for (const b of [frio, senal, pausa, otro, $<HTMLButtonElement>('ejemplo')]) b.disabled = false;
   $('cargando').hidden = true;
   // Espera a que se acepte el descargo para no gastar el viaje detrás de la ventana.
-  const dialogo = $<HTMLDialogElement>('descargo');
-  if (dialogo.open) {
-    const alCerrar = () => {
-      if (dialogo.open) return; // Escape lo cierra un instante, pero se vuelve a abrir si no se ha aceptado
-      dialogo.removeEventListener('close', alCerrar);
-      correr(!quieto.matches);
-    };
-    dialogo.addEventListener('close', alCerrar);
-  }
-  correr(!quieto.matches && !dialogo.open);
+  void aceptado.then(() => correr(!quieto.matches));
   requestAnimationFrame(cuadro);
 } catch (e) {
   console.error(e);

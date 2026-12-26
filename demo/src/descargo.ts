@@ -1,8 +1,9 @@
 const CLAVE = 'escarcha:descargo:v1';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** Pide aceptar las condiciones antes de usar la página, y lo recuerda. */
-export function descargo(): void {
+/** Pide aceptar las condiciones antes de usar la página, y lo recuerda. La promesa se cumple al aceptar. */
+export function descargo(): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
   const dialogo = $<HTMLDialogElement>('descargo');
   const acepto = $<HTMLInputElement>('acepto');
   const continuar = $<HTMLButtonElement>('continuar');
@@ -13,6 +14,7 @@ export function descargo(): void {
     yaAcepto = true;
     try { localStorage.setItem(CLAVE, 'si'); } catch { /* igual se puede usar */ }
     dialogo.close();
+    resolve();
   });
   dialogo.addEventListener('cancel', (e) => { if (!yaAcepto) e.preventDefault(); });
   // Chrome cierra el diálogo con un segundo Escape aunque se cancele el primero.
@@ -22,5 +24,6 @@ export function descargo(): void {
     continuar.disabled = !yaAcepto;
     dialogo.showModal();
   });
-  if (!yaAcepto) dialogo.showModal();
+  if (yaAcepto) resolve(); else dialogo.showModal();
+  return promise;
 }

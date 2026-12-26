@@ -49,6 +49,16 @@ test('sin señal la oficina duda, y al volver sabe lo mismo que el contenedor', 
   expect(fallas).toEqual([]);
 });
 
+test('apretar Escape mientras carga no se salta el descargo', async ({ page }) => {
+  await page.route('**/escarcha.wasm', async (ruta) => { await new Promise((s) => setTimeout(s, 700)); await ruta.continue(); });
+  await page.goto('./');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  while (await page.locator('#cargando').isVisible()) await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await minutos(page)).toBe(5);
+});
+
 test('pausar detiene el viaje y los interruptores se usan con teclado', async ({ page }) => {
   await abrir(page);
   await page.getByRole('button', { name: 'Pausar' }).click();
