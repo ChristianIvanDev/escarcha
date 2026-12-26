@@ -1,0 +1,10 @@
+.datos/
+bin/
+datos/
+.env
+node_modules/
+demo/dist/
+demo/public/escarcha.wasm
+demo/public/wasm_exec.js
+demo/test-results/
+*.tsbuildinfo

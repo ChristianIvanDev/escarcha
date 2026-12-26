@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escarcha: temperatura de contenedores aunque se pierda la señal</title>
+<meta name="description" content="Corta la señal o apaga el frío de un contenedor y mira qué alcanza a saber la oficina, y cuándo.">
+<meta property="og:title" content="Escarcha: temperatura de contenedores aunque se pierda la señal">
+<meta property="og:description" content="Corta la señal o apaga el frío de un contenedor y mira qué alcanza a saber la oficina, y cuándo.">
+<meta property="og:image" content="https://christianivandev.github.io/escarcha/og.png">
+<meta property="og:url" content="https://christianivandev.github.io/escarcha/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<script type="module" src="./src/app.ts"></script>
+</head>
+<body>
+<div class="contenedor">
+  <header class="barra">
+    <a class="marca" href="./"><img src="./favicon.svg" alt="" width="36" height="36">Escarcha</a>
+    <a href="https://github.com/ChristianIvanDev/escarcha">Ver el código</a>
+  </header>
+  <main>
+    <section class="inicio">
+      <h1>Sin señal no es «todo bien»</h1>
+      <p>Escarcha vigila contenedores refrigerados que pasan horas o semanas sin comunicación. Corta la señal, apaga el frío y mira qué alcanza a saber la oficina.</p>
+    </section>
+
+    <div class="mando" role="group" aria-label="Controles del viaje">
+      <button type="button" role="switch" aria-checked="true" id="senal" disabled><i></i>Señal</button>
+      <button type="button" role="switch" aria-checked="true" id="frio" disabled><i></i>Frío</button>
+      <p class="hora"><span class="oculto">Hora del viaje: </span><b id="hora">00:00</b></p>
+      <button type="button" id="pausa" disabled>Seguir</button>
+      <button type="button" id="otro" disabled>Otro viaje</button>
+      <button type="button" id="ejemplo" disabled>Ver ejemplo</button>
+    </div>
+    <p id="cargando" role="status">Cargando el motor…</p>
+
+    <div class="discos">
+      <section class="oficina" aria-labelledby="t-oficina">
+        <h2 id="t-oficina">Lo que sabe la oficina</h2>
+        <div class="caja"><canvas id="disco-oficina" role="img" aria-label="Disco de lo que sabe la oficina"></canvas></div>
+        <p class="fallo">Fuera de rango: <strong id="sabe"></strong></p>
+        <p>Un monitor que solo mira el último dato diría <b id="comun"></b></p>
+      </section>
+      <section class="dentro" aria-labelledby="t-dentro">
+        <h2 id="t-dentro">Lo que pasa en el contenedor</h2>
+        <div class="caja"><canvas id="disco-dentro" role="img" aria-label="Disco de lo que pasa dentro del contenedor"></canvas></div>
+        <p class="fallo">Fuera de rango: <strong id="verdad"></strong></p>
+        <p id="guardado"></p>
+      </section>
+    </div>
+    <ul class="clave" aria-label="Qué significa cada color">
+      <li><i class="regreso"></i>Aire que regresa de la carga</li>
+      <li><i class="entrada"></i>Aire que entra</li>
+      <li><i class="rango"></i>Rango permitido, de 2 a 8 °C</li>
+      <li><i class="nada"></i>No se sabe</li>
+    </ul>
+  </main>
+</div>
+
+<div class="papel">
+  <section class="noticias" aria-labelledby="t-avisos">
+    <h2 id="t-avisos">Avisos a la oficina</h2>
+    <div aria-live="polite">
+      <p id="sin-avisos">Todavía no hay nada que avisar.</p>
+      <ol id="avisos"></ol>
+    </div>
+  </section>
+
+  <section class="ideas" aria-label="Cómo funciona">
+    <article>
+      <h2>La caja no olvida</h2>
+      <p>Cada lectura se guarda en su disco antes de mandarla. Solo la borra cuando la base de datos confirma que ya la tiene, no cuando salió el mensaje.</p>
+    </article>
+    <article>
+      <h2>El silencio tiene un máximo</h2>
+      <p>Sin lecturas no dice «bien» ni «mal». Dice cuánto tiempo seguro estuvo fuera de rango y cuánto pudo ser como máximo. Al llegar los datos, el margen se cierra.</p>
+    </article>
+    <article>
+      <h2>Un pico no es una falla</h2>
+      <p>El equipo se deshiela solo cada seis horas y el aire se calienta unos minutos. Hasta 30 minutos fuera de rango no molestan a nadie.</p>
+    </article>
+  </section>
+
+  <section class="metodo" aria-labelledby="t-metodo">
+    <h2 id="t-metodo">Qué es real en esta página</h2>
+    <p>El contenedor y la señal son simulados. El juicio y los avisos son el mismo código en Go que usa el servicio, compilado para el navegador. El servicio completo usa MQTT, TimescaleDB y Grafana, y se prueba cortando la señal, el servidor de mensajes y el receptor a media descarga.</p>
+  </section>
+
+  <footer>
+    <p>Hecho por <a href="https://christianivandev.github.io/">Christian Ivan Espinoza Gaytan</a>.</p>
+    <button type="button" id="ver-descargo">Condiciones de uso</button>
+  </footer>
+</div>
+
+<dialog id="descargo" aria-labelledby="descargo-titulo">
+  <h2 id="descargo-titulo">Antes de empezar</h2>
+  <ul>
+    <li>Es una <strong>demostración con datos simulados</strong>. Los límites de temperatura son un ejemplo, no una recomendación para ninguna carga.</li>
+    <li>Mide el aire, no el producto. No sirve para decidir si un alimento o una medicina se puede usar.</li>
+    <li>Se ofrece sin garantía. La página no pide ni guarda datos tuyos.</li>
+  </ul>
+  <label class="acepto"><input type="checkbox" id="acepto"> Entiendo que los datos no son reales y acepto las condiciones</label>
+  <button type="button" id="continuar" class="principal" disabled>Aceptar y continuar</button>
+</dialog>
+<noscript>Escarcha necesita JavaScript para mostrar la demostración.</noscript>
+</body>
+</html>

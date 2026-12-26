@@ -1,0 +1,29 @@
+{
+  "name": "escarcha-demo",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Christian Ivan Espinoza Gaytan",
+  "type": "module",
+  "scripts": {
+    "motor": "node motor.mjs",
+    "dev": "npm run motor && vite",
+    "build": "npm run motor && tsc && vite build",
+    "test": "npm run motor && vitest run",
+    "navegador": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@fontsource-variable/big-shoulders-stencil": "^6.0.0",
+    "@fontsource-variable/hanken-grotesk": "^6.0.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.19.5",
+    "http-server": "^14.1.1",
+    "typescript": "5.9",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "optionalDependencies": {
+    "@embedded-postgres/windows-x64": "^18.7.0-beta.19"
+  }
+}

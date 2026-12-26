@@ -1,0 +1,104 @@
+name: CI y despliegue
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  servicio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      base:
+        image: timescale/timescaledb:2.32.3-pg18
+        env: { POSTGRES_PASSWORD: prueba }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres -h 127.0.0.1" --health-interval 2s --health-retries 30
+    env:
+      ESCARCHA_DSN: host=127.0.0.1 user=postgres password=prueba
+      ESCARCHA_TIMESCALE: 'si'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - name: Pruebas, con cortes de señal y buscando choques entre hilos
+        run: go test -race -count=1 ./...
+      - name: Entradas raras
+        run: |
+          go test -run xxx -fuzz FuzzEvaluar -fuzztime 15s ./juicio
+          go test -run xxx -fuzz FuzzLeerLote -fuzztime 15s ./mensaje
+      - name: Fallas de seguridad conocidas
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  completo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: demo/package-lock.json }
+      - name: Claves de un solo uso
+        run: |
+          grep -oE '^CLAVE_[A-Z0-9_]+' .env.example | while read -r c; do echo "$c=$(openssl rand -hex 16)"; done > .env
+          grep CLAVE_GRAFANA .env >> "$GITHUB_ENV"
+      - run: docker compose build -q
+      - run: ./demostracion.sh
+      - name: Lo que se sabe con la caja 3 sin señal
+        run: ./revisar.sh "bien riesgo duda"
+      - name: Una caja no puede escribir por otra
+        run: ./revisar-permisos.sh
+      - name: Tablero de Grafana
+        working-directory: demo
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          node revisar-grafana.mjs ../grafana.png
+      - name: Vuelve la señal de la caja 3
+        run: |
+          docker compose --profile sin-senal up -d caja-3
+          ./revisar.sh "bien riesgo riesgo"
+      - if: always()
+        run: docker compose --profile sin-senal logs --tail 60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: grafana, path: grafana.png }
+
+  pagina:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: demo } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: demo/package-lock.json }
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright test
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push'
+        with: { path: demo/dist }
+
+  publicar:
+    if: github.event_name == 'push' && vars.PUBLICAR_PAGINA == 'si'
+    needs: [servicio, completo, pagina]
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.sitio.outputs.page_url }}' }
+    steps:
+      - id: sitio
+        uses: actions/deploy-pages@v4

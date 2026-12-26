@@ -1,0 +1,477 @@
+{
+ "uid": "viajes",
+ "title": "Escarcha",
+ "timezone": "browser",
+ "schemaVersion": 41,
+ "editable": true,
+ "refresh": "10s",
+ "time": {
+  "from": "now-3d",
+  "to": "now"
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "caja",
+    "label": "Caja",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "escarcha"
+    },
+    "refresh": 1,
+    "query": "SELECT id FROM cajas ORDER BY id",
+    "definition": "SELECT id FROM cajas ORDER BY id",
+    "current": {}
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "table",
+   "title": "Viajes",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "escarcha"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 7
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "escarcha"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT v.id AS \"Viaje\", v.caja AS \"Caja\", v.carga AS \"Carga\", v.resultado->>'estado' AS \"Estado\",\n  (v.resultado->>'fuera_min')::int AS \"Fuera de rango, seguro\", (v.resultado->>'fuera_max')::int AS \"Pudo ser hasta\",\n  (v.resultado->>'sin_datos')::int AS \"Sin lecturas\", CASE WHEN c.conectada THEN 'Sí' ELSE 'No' END AS \"Con señal\",\n  s.desfase_s AS \"Reloj adelantado\"\nFROM viajes v JOIN cajas c ON c.id = v.caja\nLEFT JOIN LATERAL (SELECT max(desfase_s) AS desfase_s FROM series WHERE caja = v.caja) s ON true\nWHERE v.inicio < $__timeTo() AND coalesce(v.fin, now()) > $__timeFrom()\nORDER BY (v.resultado->>'fuera_max')::int DESC, v.id"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Estado"
+      },
+      "properties": [
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "bien": {
+            "text": "En rango",
+            "color": "#4c9f70",
+            "index": 0
+           },
+           "calor": {
+            "text": "Calor",
+            "color": "#d1495b",
+            "index": 1
+           },
+           "frio": {
+            "text": "Frío",
+            "color": "#5b7bd5",
+            "index": 2
+           },
+           "sin_datos": {
+            "text": "No se sabe",
+            "color": "#b8c4cc",
+            "index": 3
+           },
+           "duda": {
+            "text": "No se sabe",
+            "color": "#b8c4cc",
+            "index": 4
+           },
+           "riesgo": {
+            "text": "En riesgo",
+            "color": "#d1495b",
+            "index": 5
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Fuera de rango, seguro"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "dtdurations"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Pudo ser hasta"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "dtdurations"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Sin lecturas"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "dtdurations"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Reloj adelantado"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "dtdurations"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 2,
+   "type": "state-timeline",
+   "title": "Qué pasó y qué no se sabe",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "escarcha"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 7,
+    "w": 24,
+    "h": 7
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "escarcha"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT to_timestamp(t.desde) AS \"time\", v.caja AS metric, t.clase AS value\nFROM viajes v, jsonb_to_recordset(v.resultado->'tramos') AS t (clase text, desde bigint, hasta bigint)\nWHERE t.hasta > $__unixEpochFrom() AND t.desde < $__unixEpochTo()\nORDER BY 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "bien": {
+         "text": "En rango",
+         "color": "#4c9f70",
+         "index": 0
+        },
+        "calor": {
+         "text": "Calor",
+         "color": "#d1495b",
+         "index": 1
+        },
+        "frio": {
+         "text": "Frío",
+         "color": "#5b7bd5",
+         "index": 2
+        },
+        "sin_datos": {
+         "text": "No se sabe",
+         "color": "#b8c4cc",
+         "index": 3
+        },
+        "duda": {
+         "text": "No se sabe",
+         "color": "#b8c4cc",
+         "index": 4
+        },
+        "riesgo": {
+         "text": "En riesgo",
+         "color": "#d1495b",
+         "index": 5
+        }
+       }
+      }
+     ],
+     "custom": {
+      "fillOpacity": 90,
+      "lineWidth": 0
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showValue": "never",
+    "mergeValues": true,
+    "rowHeight": 0.8,
+    "legend": {
+     "showLegend": true,
+     "placement": "bottom"
+    }
+   }
+  },
+  {
+   "id": 3,
+   "type": "timeseries",
+   "title": "Temperatura de $caja",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "escarcha"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 14,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "escarcha"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT hora AS \"time\", retorno AS \"Regreso\", suministro AS \"Entrada\" FROM lecturas\nWHERE caja = '$caja' AND $__timeFilter(hora) ORDER BY 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "celsius",
+     "custom": {
+      "lineWidth": 2,
+      "spanNulls": false,
+      "insertNulls": 900000
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Regreso"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d1495b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Entrada"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5b7bd5"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 4,
+   "type": "table",
+   "title": "Avisos",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "escarcha"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 14,
+    "w": 10,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "escarcha"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT a.supo AS \"Se supo\", a.paso AS \"Pasó\", v.caja AS \"Caja\", a.texto AS \"Aviso\"\nFROM avisos a JOIN viajes v ON v.id = a.viaje ORDER BY a.id DESC LIMIT 100"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Se supo"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 150
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Pasó"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 150
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Caja"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Aviso"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "auto",
+         "wrapText": true
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Lo más caliente y lo más frío de cada hora en $caja",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "escarcha"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 24,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "escarcha"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT hora AS \"time\", retorno AS \"Lo más caliente\", suministro AS \"Lo más frío\" FROM lecturas_hora\nWHERE caja = '$caja' AND $__timeFilter(hora) ORDER BY 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "celsius",
+     "custom": {
+      "lineWidth": 2,
+      "lineInterpolation": "stepAfter",
+      "insertNulls": 5400000
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Lo más caliente"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d1495b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Lo más frío"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5b7bd5"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  }
+ ]
+}

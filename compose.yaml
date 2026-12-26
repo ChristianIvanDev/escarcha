@@ -1,0 +1,91 @@
+# Todo en una máquina, con tres cajas simuladas. Los puertos solo se abren en esta computadora.
+x-caja: &caja
+  build: .
+  image: escarcha
+  restart: unless-stopped
+  depends_on: [mqtt]
+  environment: &de-caja
+    ESCARCHA_MQTT: mqtt://mqtt:1883
+
+services:
+  base:
+    image: timescale/timescaledb:2.32.3-pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${CLAVE_BASE:?}
+      CLAVE_LECTOR: ${CLAVE_LECTOR:?}
+      TIMESCALEDB_TELEMETRY: 'off'
+    volumes:
+      - base:/var/lib/postgresql
+      - ./grafana/lector.sh:/docker-entrypoint-initdb.d/zz-lector.sh:ro
+    ports: ['127.0.0.1:5475:5432']
+    healthcheck:
+      test: pg_isready -U postgres -h 127.0.0.1
+      interval: 3s
+      retries: 40
+
+  mqtt:
+    image: eclipse-mosquitto:2.1.4-alpine
+    restart: unless-stopped
+    environment:
+      CLAVE_RECEPTOR: ${CLAVE_RECEPTOR:?}
+      CLAVE_CAJA_1: ${CLAVE_CAJA_1:?}
+      CLAVE_CAJA_2: ${CLAVE_CAJA_2:?}
+      CLAVE_CAJA_3: ${CLAVE_CAJA_3:?}
+    volumes:
+      - ./mosquitto:/config:ro
+      - mqtt:/mosquitto/data
+    entrypoint: ['/bin/sh', '/config/arrancar.sh']
+    ports: ['127.0.0.1:1883:1883']
+
+  receptor:
+    build: .
+    image: escarcha
+    restart: unless-stopped
+    depends_on:
+      base: { condition: service_healthy }
+      mqtt: { condition: service_started }
+    environment:
+      ESCARCHA_DSN: host=base user=postgres password=${CLAVE_BASE:?}
+      ESCARCHA_MQTT: mqtt://mqtt:1883
+      ESCARCHA_CLAVE: ${CLAVE_RECEPTOR:?}
+      ESCARCHA_AVISAR_A: ${ESCARCHA_AVISAR_A:-}
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    depends_on:
+      base: { condition: service_healthy }
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${CLAVE_GRAFANA:?}
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_USERS_DEFAULT_LANGUAGE: es-ES
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/tableros/viajes.json
+      CLAVE_LECTOR: ${CLAVE_LECTOR:?}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/tableros:/etc/grafana/tableros:ro
+    ports: ['127.0.0.1:3000:3000']
+
+  # Va bien.
+  caja-1:
+    <<: *caja
+    command: [caja, -simular, -antes, 48h]
+    environment: { <<: *de-caja, ESCARCHA_CAJA: caja-1, ESCARCHA_CLAVE: '${CLAVE_CAJA_1:?}' }
+    volumes: ['caja1:/datos']
+  # Se le apagó el equipo cinco horas.
+  caja-2:
+    <<: *caja
+    command: [caja, -simular, -antes, 48h, -falla, '30h,5h']
+    environment: { <<: *de-caja, ESCARCHA_CAJA: caja-2, ESCARCHA_CLAVE: '${CLAVE_CAJA_2:?}' }
+    volumes: ['caja2:/datos']
+  # También falló, pero sigue sin señal. «docker compose start caja-3» se la devuelve.
+  caja-3:
+    <<: *caja
+    profiles: [sin-senal]
+    command: [caja, -simular, -antes, 48h, -falla, '20h,3h']
+    environment: { <<: *de-caja, ESCARCHA_CAJA: caja-3, ESCARCHA_CLAVE: '${CLAVE_CAJA_3:?}' }
+    volumes: ['caja3:/datos']
+
+volumes: { base: , mqtt: , caja1: , caja2: , caja3: }

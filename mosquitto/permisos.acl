@@ -1,0 +1,9 @@
+# Cada caja solo puede escribir lo suyo: quien se robe la clave de una no puede hacerse pasar por otra.
+pattern write escarcha/v1/%u/lecturas
+pattern write escarcha/v1/%u/conexion
+pattern read escarcha/v1/%u/guardado
+
+user receptor
+topic read escarcha/v1/+/lecturas
+topic read escarcha/v1/+/conexion
+topic write escarcha/v1/+/guardado
