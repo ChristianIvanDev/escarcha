@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/eclipse/paho.golang/autopaho"
@@ -98,23 +99,27 @@ func (c *Caja) Mandar(ctx context.Context) error {
 	c.conexion = cm
 
 	enviada, avance, vista := c.cfg.Diario.Confirmada(), time.Now(), c.cfg.Diario.Confirmada()
+	// Último número de cada lote que salió y nadie ha confirmado.
+	var enCamino []uint64
 	reloj := time.NewTicker(c.cfg.Repetir / 4)
 	defer reloj.Stop()
 	for {
 		if ok := c.cfg.Diario.Confirmada(); ok > vista {
 			vista, avance, enviada = ok, time.Now(), max(enviada, ok)
 		}
+		enCamino = slices.DeleteFunc(enCamino, func(n uint64) bool { return n <= vista })
 		if time.Since(avance) > c.cfg.Repetir {
-			enviada, avance = vista, time.Now() // nadie confirmó: desde el principio
+			enviada, avance, enCamino = vista, time.Now(), nil // nadie confirmó: desde el principio
 		}
-		// Con cuatro lotes sin confirmar se espera, para no llenar un receptor que va atrasado.
-		if enviada-vista < 4*mensaje.MaxLecturas {
+		// Con cuatro lotes en camino se espera. Así no se ahoga al receptor, y lo que se junta sale en un solo lote.
+		if len(enCamino) < 4 {
 			hay, err := c.lote(ctx, cm, enviada+1)
 			if err == nil && hay > 0 {
 				if enviada == vista {
 					avance = time.Now()
 				}
 				enviada += uint64(hay)
+				enCamino = append(enCamino, enviada)
 				continue
 			}
 			if err != nil && ctx.Err() == nil && !errors.Is(err, autopaho.ConnectionDownError) {
@@ -129,7 +134,7 @@ func (c *Caja) Mandar(ctx context.Context) error {
 			_ = cm.Disconnect(fin)
 			return nil
 		case <-arriba:
-			enviada, avance = c.cfg.Diario.Confirmada(), time.Now()
+			enviada, avance, enCamino = c.cfg.Diario.Confirmada(), time.Now(), nil
 		case <-c.despertar:
 		case <-reloj.C:
 		}

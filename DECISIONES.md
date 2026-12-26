@@ -12,6 +12,10 @@ La caja vuelve a mandar todo lo que no se ha confirmado. Cada lectura lleva la s
 
 Solo se confirma sin saltos. Si un lote llega adelantado se guarda, pero la confirmación se queda donde estaba y la caja manda lo que falta.
 
+## Pocos mensajes en camino
+
+La caja deja hasta cuatro lotes sin confirmar y espera. Antes no tenía ese tope: al ponerse al día mandaba cientos de mensajes chicos, el receptor soltaba los que no le cabían y había que esperar al reintento. Con el tope, lo que se junta mientras espera sale en un solo lote.
+
 ## Se juzga todo el viaje cada vez
 
 Con lecturas atrasadas, llevar la cuenta sobre la marcha obliga a deshacerla. Volver a leer el viaje completo da siempre el mismo resultado, sin importar el orden. Un mes a cinco minutos son menos de 9,000 lecturas.

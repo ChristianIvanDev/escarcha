@@ -264,6 +264,46 @@ func TestNoSePierdeNada(t *testing.T) {
 	}
 }
 
+// Muchas lecturas de golpe no deben ahogar al receptor: tienen que salir juntas y llegar sin repetirse.
+func TestPonerseAlDiaNoAhoga(t *testing.T) {
+	a := base(t)
+	ctx := t.Context()
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	c := &central{dir: l.Addr().String()}
+	l.Close()
+	c.prender(t)
+	defer func() { c.s.Close() }()
+	a.AltaCaja(ctx, "C1")
+	d, err := diario.Abrir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rctx, apagar := context.WithCancel(ctx)
+	var g sync.WaitGroup
+	defer func() { apagar(); g.Wait(); d.Cerrar() }()
+	g.Go(func() { receptor.Correr(rctx, receptor.Config{Servidor: direccion(c.dir), Almacen: a}) })
+	cj, _ := caja.Nueva(caja.Config{ID: "C1", Servidor: direccion(c.dir), Diario: d})
+	g.Go(func() { cj.Mandar(rctx) })
+	time.Sleep(500 * time.Millisecond) // ya con señal, la caja anota lo más rápido que puede
+	// La base se atora mientras tanto.
+	atorada, err := a.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer atorada.Rollback(context.WithoutCancel(ctx))
+	if _, err := atorada.Exec(ctx, `SELECT * FROM cajas FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2000 {
+		if err := cj.Anotar(time.Unix(1_760_000_000+int64(i)*300, 0), 4, 5); err != nil {
+			t.Fatal(err)
+		}
+	}
+	atorada.Rollback(ctx)
+	// Menos que lo que tarda en repetir (30 s): no se debe perder ni un lote.
+	esperar(t, 20*time.Second, "la confirmación sin repetir", func() bool { return d.Confirmada() == 2000 })
+}
+
 func esperar(t *testing.T, cuanto time.Duration, que string, listo func() bool) {
 	t.Helper()
 	for limite := time.Now().Add(cuanto); time.Now().Before(limite); time.Sleep(50 * time.Millisecond) {

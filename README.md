@@ -43,7 +43,11 @@ cp .env.example .env
 ./demostracion.sh
 ```
 
-El tablero queda en `http://127.0.0.1:3000`. La caja 3 empieza sin señal; para devolvérsela:
+El tablero queda en `http://127.0.0.1:3000`:
+
+![Tablero de Grafana: la caja 1 en rango, la 2 con una falla de casi ocho horas y la 3 sin datos](docs/tablero.png)
+
+La caja 3 empieza sin señal; para devolvérsela:
 
 ```sh
 docker compose --profile sin-senal up -d caja-3
